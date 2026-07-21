@@ -1,7 +1,7 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "fec16ed40df9570b7804d053e179d34a"
-name = "team-store-omni"
+name = "Team Stores"
 application_url = "https://team-store-platform.onrender.com"
 embedded = true
 
