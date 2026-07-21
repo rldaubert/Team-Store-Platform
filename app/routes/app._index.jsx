@@ -1,238 +1,124 @@
-import { useEffect } from "react";
-import { useFetcher } from "react-router";
-import { useAppBridge } from "@shopify/app-bridge-react";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+import { useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request }) => {
-  await authenticate.admin(request);
-
-  return null;
-};
-
-export const action = async ({ request }) => {
   const { admin } = await authenticate.admin(request);
-  const color = ["Red", "Orange", "Yellow", "Green"][
-    Math.floor(Math.random() * 4)
-  ];
-  const response = await admin.graphql(
-    `#graphql
-      mutation populateProduct($product: ProductCreateInput!) {
-        productCreate(product: $product) {
-          product {
-            id
-            title
-            handle
-            status
-            variants(first: 10) {
-              edges {
-                node {
-                  id
-                  price
-                  barcode
-                  createdAt
-                }
-              }
-            }
-          }
-        }
-      }`,
-    {
-      variables: {
-        product: {
-          title: `${color} Snowboard`,
-        },
-      },
-    },
-  );
-  const responseJson = await response.json();
-  const product = responseJson.data.productCreate.product;
-  const variantId = product.variants.edges[0].node.id;
-  const variantResponse = await admin.graphql(
-    `#graphql
-    mutation shopifyReactRouterTemplateUpdateVariant($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
-      productVariantsBulkUpdate(productId: $productId, variants: $variants) {
-        productVariants {
-          id
-          price
-          barcode
-          createdAt
-        }
+  const response = await admin.graphql(`
+    #graphql
+    query DashboardShopName {
+      shop {
+        name
       }
-    }`,
-    {
-      variables: {
-        productId: product.id,
-        variants: [{ id: variantId, price: "100.00" }],
-      },
-    },
-  );
-  const variantResponseJson = await variantResponse.json();
+    }
+  `);
+  const responseJson = await response.json();
 
-  return {
-    product: responseJson.data.productCreate.product,
-    variant: variantResponseJson.data.productVariantsBulkUpdate.productVariants,
-  };
+  return { shopName: responseJson.data?.shop?.name || "your Shopify store" };
 };
+
+const overviewMetrics = [
+  { label: "Total stores", value: "0", icon: "store" },
+  { label: "Open now", value: "0", icon: "live" },
+  { label: "Scheduled", value: "0", icon: "calendar-time" },
+  { label: "Orders", value: "0", icon: "order" },
+];
 
 export default function Index() {
-  const fetcher = useFetcher();
-  const shopify = useAppBridge();
-  const isLoading =
-    ["loading", "submitting"].includes(fetcher.state) &&
-    fetcher.formMethod === "POST";
-
-  useEffect(() => {
-    if (fetcher.data?.product?.id) {
-      shopify.toast.show("Product created");
-    }
-  }, [fetcher.data?.product?.id, shopify]);
-  const generateProduct = () => fetcher.submit({}, { method: "POST" });
+  const { shopName } = useLoaderData();
 
   return (
-    <s-page heading="Shopify app template">
-      <s-button slot="primary-action" onClick={generateProduct}>
-        Generate a product
+    <s-page heading="Team Store Omni" inlineSize="base">
+      <s-button
+        slot="primary-action"
+        href="/app/team-stores"
+        variant="primary"
+        icon="plus"
+      >
+        Manage team stores
       </s-button>
 
-      <s-section heading="Congrats on creating a new Shopify app 🎉">
+      <s-banner heading={`Connected to ${shopName}`} tone="success">
         <s-paragraph>
-          This embedded app template uses{" "}
-          <s-link
-            href="https://shopify.dev/docs/apps/tools/app-bridge"
-            target="_blank"
-          >
-            App Bridge
-          </s-link>{" "}
-          interface examples like an{" "}
-          <s-link href="/app/additional">additional page in the app nav</s-link>
-          , as well as an{" "}
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql"
-            target="_blank"
-          >
-            Admin GraphQL
-          </s-link>{" "}
-          mutation demo, to provide a starting point for app development.
+          Your app is installed and ready. Create the first team store, assign
+          products, and publish a shareable storefront for athletes and
+          families.
         </s-paragraph>
-      </s-section>
-      <s-section heading="Get started with products">
-        <s-paragraph>
-          Generate a product with GraphQL and get the JSON output for that
-          product. Learn more about the{" "}
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql/latest/mutations/productCreate"
-            target="_blank"
-          >
-            productCreate
-          </s-link>{" "}
-          mutation in our API references.
-        </s-paragraph>
-        <s-stack direction="inline" gap="base">
-          <s-button
-            onClick={generateProduct}
-            {...(isLoading ? { loading: true } : {})}
-          >
-            Generate a product
-          </s-button>
-          {fetcher.data?.product && (
-            <s-button
-              onClick={() => {
-                shopify.intents.invoke?.("edit:shopify/Product", {
-                  value: fetcher.data?.product?.id,
-                });
-              }}
-              target="_blank"
-              variant="tertiary"
+      </s-banner>
+
+      <s-section heading="Overview">
+        <s-grid
+          gridTemplateColumns="repeat(auto-fit, minmax(150px, 1fr))"
+          gap="base"
+        >
+          {overviewMetrics.map((metric) => (
+            <s-box
+              key={metric.label}
+              padding="base"
+              borderWidth="base"
+              borderColor="subdued"
+              borderRadius="base"
+              background="subdued"
             >
-              Edit product
+              <s-stack direction="block" gap="small-200">
+                <s-stack direction="inline" gap="small-200" alignItems="center">
+                  <s-icon type={metric.icon} tone="neutral" />
+                  <s-text color="subdued">{metric.label}</s-text>
+                </s-stack>
+                <s-heading>{metric.value}</s-heading>
+              </s-stack>
+            </s-box>
+          ))}
+        </s-grid>
+      </s-section>
+
+      <s-section heading="Recent team stores">
+        <s-box
+          padding="large-200"
+          borderWidth="base"
+          borderColor="subdued"
+          borderRadius="base"
+        >
+          <s-stack direction="block" gap="base" alignItems="center">
+            <s-icon type="store-managed" tone="info" />
+            <s-heading>No team stores yet</s-heading>
+            <s-paragraph>
+              Team stores will appear here with their season, selling window,
+              status, and order activity.
+            </s-paragraph>
+            <s-button href="/app/team-stores" variant="primary">
+              Set up the first team store
             </s-button>
-          )}
+          </s-stack>
+        </s-box>
+      </s-section>
+
+      <s-section heading="Launch checklist" slot="aside">
+        <s-stack direction="block" gap="base">
+          <s-stack direction="inline" gap="small-300" alignItems="center">
+            <s-icon type="check-circle-filled" tone="success" />
+            <s-text type="strong">Connect Shopify store</s-text>
+          </s-stack>
+          <s-stack direction="inline" gap="small-300" alignItems="center">
+            <s-icon type="circle" tone="neutral" />
+            <s-text>Create a team store</s-text>
+          </s-stack>
+          <s-stack direction="inline" gap="small-300" alignItems="center">
+            <s-icon type="circle" tone="neutral" />
+            <s-text>Assign required and optional products</s-text>
+          </s-stack>
+          <s-stack direction="inline" gap="small-300" alignItems="center">
+            <s-icon type="circle" tone="neutral" />
+            <s-text>Publish the storefront</s-text>
+          </s-stack>
         </s-stack>
-        {fetcher.data?.product && (
-          <s-section heading="productCreate mutation">
-            <s-stack direction="block" gap="base">
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre style={{ margin: 0 }}>
-                  <code>{JSON.stringify(fetcher.data.product, null, 2)}</code>
-                </pre>
-              </s-box>
-
-              <s-heading>productVariantsBulkUpdate mutation</s-heading>
-              <s-box
-                padding="base"
-                borderWidth="base"
-                borderRadius="base"
-                background="subdued"
-              >
-                <pre style={{ margin: 0 }}>
-                  <code>{JSON.stringify(fetcher.data.variant, null, 2)}</code>
-                </pre>
-              </s-box>
-            </s-stack>
-          </s-section>
-        )}
       </s-section>
 
-      <s-section slot="aside" heading="App template specs">
+      <s-section heading="What comes next" slot="aside">
         <s-paragraph>
-          <s-text>Framework: </s-text>
-          <s-link href="https://reactrouter.com/" target="_blank">
-            React Router
-          </s-link>
+          The next build step adds the team store data model and creation
+          workflow: organization, season, dates, products, payment, and shipping.
         </s-paragraph>
-        <s-paragraph>
-          <s-text>Interface: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/api/app-home/using-polaris-components"
-            target="_blank"
-          >
-            Polaris web components
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>API: </s-text>
-          <s-link
-            href="https://shopify.dev/docs/api/admin-graphql"
-            target="_blank"
-          >
-            GraphQL
-          </s-link>
-        </s-paragraph>
-        <s-paragraph>
-          <s-text>Database: </s-text>
-          <s-link href="https://www.prisma.io/" target="_blank">
-            Prisma
-          </s-link>
-        </s-paragraph>
-      </s-section>
-
-      <s-section slot="aside" heading="Next steps">
-        <s-unordered-list>
-          <s-list-item>
-            Build an{" "}
-            <s-link
-              href="https://shopify.dev/docs/apps/getting-started/build-app-example"
-              target="_blank"
-            >
-              example app
-            </s-link>
-          </s-list-item>
-          <s-list-item>
-            Explore Shopify&apos;s API with{" "}
-            <s-link
-              href="https://shopify.dev/docs/apps/tools/graphiql-admin-api"
-              target="_blank"
-            >
-              GraphiQL
-            </s-link>
-          </s-list-item>
-        </s-unordered-list>
       </s-section>
     </s-page>
   );
