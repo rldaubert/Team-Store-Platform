@@ -32,3 +32,40 @@ model Session {
   refreshToken        String?
   refreshTokenExpires DateTime?
 }
+
+model TeamStore {
+  id                String             @id @default(cuid())
+  shop              String
+  name              String
+  slug              String
+  organizationName  String
+  contactFirstName  String
+  contactLastName   String
+  contactEmail      String
+  contactPhone      String?
+  status            String             @default("DRAFT")
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  products          TeamStoreProduct[]
+
+  @@unique([shop, slug])
+  @@index([shop, status])
+}
+
+model TeamStoreProduct {
+  id                   String    @id @default(cuid())
+  teamStoreId          String
+  shopifyProductId     String
+  title                String
+  handle               String
+  imageUrl              String?
+  requirementType      String    @default("OPTIONAL")
+  customizationEnabled Boolean   @default(false)
+  customizationLabel   String?
+  sortOrder             Int       @default(0)
+  createdAt             DateTime  @default(now())
+  teamStore             TeamStore @relation(fields: [teamStoreId], references: [id], onDelete: Cascade)
+
+  @@unique([teamStoreId, shopifyProductId])
+  @@index([teamStoreId, sortOrder])
+}

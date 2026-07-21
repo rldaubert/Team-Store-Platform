@@ -1,9 +1,17 @@
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
+import prisma from "../db.server";
 
 export const loader = async ({ request }) => {
-  const { admin } = await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
+  const [totalStores, draftStores, selectedProducts] = await Promise.all([
+    prisma.teamStore.count({ where: { shop: session.shop } }),
+    prisma.teamStore.count({ where: { shop: session.shop, status: "DRAFT" } }),
+    prisma.teamStoreProduct.count({
+      where: { teamStore: { shop: session.shop } },
+    }),
+  ]);
   const response = await admin.graphql(`
     #graphql
     query DashboardShopName {
@@ -14,18 +22,27 @@ export const loader = async ({ request }) => {
   `);
   const responseJson = await response.json();
 
-  return { shopName: responseJson.data?.shop?.name || "your Shopify store" };
+  return {
+    shopName: responseJson.data?.shop?.name || "your Shopify store",
+    totalStores,
+    draftStores,
+    selectedProducts,
+  };
 };
 
-const overviewMetrics = [
-  { label: "Total stores", value: "0", icon: "store" },
-  { label: "Open now", value: "0", icon: "live" },
-  { label: "Scheduled", value: "0", icon: "calendar-time" },
-  { label: "Orders", value: "0", icon: "order" },
-];
-
 export default function Index() {
-  const { shopName } = useLoaderData();
+  const { shopName, totalStores, draftStores, selectedProducts } =
+    useLoaderData();
+  const overviewMetrics = [
+    { label: "Total stores", value: totalStores, icon: "store" },
+    { label: "Draft stores", value: draftStores, icon: "edit" },
+    {
+      label: "Selected products",
+      value: selectedProducts,
+      icon: "product-list",
+    },
+    { label: "Open now", value: "0", icon: "live" },
+  ];
 
   return (
     <s-page heading="Team Store Omni" inlineSize="base">
@@ -117,7 +134,8 @@ export default function Index() {
       <s-section heading="What comes next" slot="aside">
         <s-paragraph>
           The next build step adds the team store data model and creation
-          workflow: organization, season, dates, products, payment, and shipping.
+          workflow: organization, season, dates, products, payment, and
+          shipping.
         </s-paragraph>
       </s-section>
     </s-page>
